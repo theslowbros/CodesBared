@@ -1,9 +1,9 @@
 {
   "name": "codesbared",
   "private": true,
-  "description": "Self-contained QR / barcode / matrix generator",
+  "description": "QR code and barcode generator that runs entirely in the browser",
   "scripts": {
-    "test": "node test/formats.node.js && node test/qr-style.node.js && node test/render-svg.node.js",
+    "test": "node test/formats.node.js && node test/core.node.js && node test/qr-style.node.js && node test/render-svg.node.js",
     "test:browser": "playwright test"
   },
   "devDependencies": {

@@ -80,13 +80,13 @@
   }
 
   const GROUPS = [
-    { id: 'qr', label: 'QR Code', short: 'QR' },
-    { id: 'matrix', label: '2D / Matrix', short: '2D' },
-    { id: 'linear', label: '1D / Linear', short: '1D' },
+    { id: 'qr', label: 'QR Code', short: 'QR code' },
+    { id: 'matrix', label: '2D / Matrix', short: '2D codes' },
+    { id: 'linear', label: '1D / Linear', short: 'Barcodes' },
     { id: 'retail', label: 'Retail / GTIN', short: 'Retail' },
     { id: 'gs1', label: 'GS1', short: 'GS1' },
     { id: 'healthcare', label: 'Healthcare', short: 'Health' },
-    { id: 'postal', label: 'Postal', short: 'Post' }
+    { id: 'postal', label: 'Postal', short: 'Postal' }
   ];
 
   const FORMATS = [
@@ -98,7 +98,7 @@
       kind: '2d',
       square: true,
       quietDefault: 4,
-      hint: 'any text or URL · encoded locally from vendor/qrcode.js',
+      hint: 'any text or URL',
       placeholder: 'paste a url or type text...',
       validate: anyText
     },
@@ -506,7 +506,7 @@
       kind: '1d',
       includeText: true,
       quietDefault: 10,
-      hint: '13–14 digit GTIN · (01) prefix added if missing',
+      hint: '13–14 digit GTIN · the (01) is added for you',
       placeholder: '(01)1234567890123',
       normalize: wrapAI('01', 13, 14),
       validate: gtinWithAI('01', 13, 14, 'EAN-14')
@@ -559,7 +559,7 @@
       kind: '1d',
       includeText: true,
       quietDefault: 10,
-      hint: 'ISBN-10 or ISBN-13 · hyphens optional',
+      hint: 'ISBN-10 or ISBN-13 · type the hyphens to print the ISBN line above the bars',
       placeholder: '978-0-306-40615-7',
       validate: function (text) {
         const cleaned = String(text).replace(/[\s-]/g, '');
@@ -666,7 +666,7 @@
       kind: '1d',
       includeText: true,
       quietDefault: 8,
-      hint: '13–14 digit GTIN · (01) prefix added if missing',
+      hint: '13–14 digit GTIN · the (01) is added for you',
       placeholder: '(01)00012345678905',
       normalize: wrapAI('01', 13, 14),
       validate: gtinWithAI('01', 13, 14, 'GS1 DataBar')
@@ -720,8 +720,8 @@
       kind: '1d',
       includeText: true,
       quietDefault: 10,
-      hint: 'German Pharmazentralnummer · 7 or 8 digits',
-      placeholder: '2758089',
+      hint: 'German Pharmazentralnummer · 8 digits, or 7 for the older PZN-7',
+      placeholder: '02758089',
       validate: digits(7, 8, 'PZN')
     },
     {
@@ -919,7 +919,7 @@
     databarexpanded: '(01)09501101530003(3103)000123',
     pharmacode: '117480',
     pharmacode2: '117480',
-    pzn: '2758089',
+    pzn: '02758089',
     code32: '01234567',
     onecode: '01234567094987654321',
     postnet: '12345',
@@ -957,7 +957,7 @@
 
   addBwip('aztecrune', 'matrix', 'Aztec Rune', '2d', {
     square: true, quiet: 2, short: 'Aztec Rune', sample: '1',
-    hint: 'Aztec rune 0–255', placeholder: '0–255', validate: rangeInt(0, 255, 'Aztec rune')
+    hint: 'Aztec rune 0–255', placeholder: '42', validate: rangeInt(0, 255, 'Aztec rune')
   });
   addBwip('datamatrixrectangularextension', 'matrix', 'Data Matrix (DMRE)', '2d', {
     short: 'DMRE', sample: 'DM-RECT-EXT',
@@ -1221,7 +1221,7 @@
     'gs1-128composite': 'GS1-128 plus a GS1 2D composite (primary|secondary).',
     pharmacode: 'An integer from 3–131070 as binary bars. Pharma packaging control.',
     pharmacode2: 'A larger integer as two-track pharmacode. Pharma pack lines.',
-    pzn: 'A 7-digit German Pharmazentralnummer (check included). Pharmacy products in DE/AT.',
+    pzn: 'An 8-digit German Pharmazentralnummer (or the older 7-digit form), check digit included. Pharmacy products in DE/AT.',
     code32: 'An 8-digit Italian pharmaceutical code (MINSAN / Code 32).',
     hibcqrcode: 'A HIBC label starting with +. Healthcare inventory in a QR Code.',
     hibcdatamatrix: 'A HIBC label starting with +. Healthcare inventory in Data Matrix.',
@@ -1252,8 +1252,11 @@
     const format = get(id);
     let value = String(text || '').trim();
     if (format.normalize) value = format.normalize(value);
-    if (!value) return fail('enter some text');
-    return format.validate(value);
+    if (!value) return { ok: false, empty: true, message: '' };
+    const result = format.validate(value);
+    // Validators are written as phrases; finish them as sentences.
+    if (!result.ok) result.message = result.message.charAt(0).toUpperCase() + result.message.slice(1).replace(/\.?$/, '.');
+    return result;
   }
 
   function fileStem(id) {
@@ -1462,7 +1465,7 @@
         for (let i = 0; i < 6; i++) sum += (i + 2) * (body.charCodeAt(i) - 48);
         check = sum % 11;
       } while (check === 10);
-      return body + String(check);
+      return '0' + body + String(check);
     }
     if (id === 'code32') return randDigits(8);
     if (id.indexOf('hibc') === 0) {
@@ -1505,7 +1508,201 @@
     return value;
   }
 
+  // ---- Input rules -------------------------------------------------------
+  // People paste codes with spaces, hyphens, and lowercase letters. Tidy those
+  // here so the encoder only sees what it accepts, and explain the rest.
+
+  function each(ids, fn) {
+    ids.split(' ').forEach(function (id) { fn(BY_ID[id]); });
+  }
+
+  function thenNormalize(format, fn) {
+    const before = format.normalize;
+    format.normalize = function (text) { return fn(before ? before(text) : text); };
+  }
+
+  function thenValidate(format, fn) {
+    const before = format.validate;
+    format.validate = function (text) {
+      const first = before(text);
+      return first.ok ? fn(text) || first : first;
+    };
+  }
+
+  const strip = function (text) { return String(text).replace(/[\s-]/g, ''); };
+  const upper = function (text) { return String(text).toUpperCase(); };
+
+  each('ean13 ean8 upca upce itf14 pzn code32 interleaved2of5 code2of5 industrial2of5 msi coop2of5 ' +
+    'datalogic2of5 iata2of5 matrix2of5 telepennumeric channelcode flattermarken ean2 ean5 postnet ' +
+    'planet onecode identcode leitcode', function (format) { thenNormalize(format, strip); });
+  each('pharmacode pharmacode2 aztecrune auspost', function (format) {
+    thenNormalize(format, function (text) { return String(text).replace(/\s/g, ''); });
+  });
+  each('code39 code93 codabar plessey bc412 royalmail kix daft hibcqrcode hibcdatamatrix ' +
+    'hibcdatamatrixrectangular hibcazteccode hibcpdf417 hibcmicropdf417 hibccode128 hibccode39 ' +
+    'hibccodablockf', function (format) { thenNormalize(format, upper); });
+
+  // Six digits is the printed middle of a UPC-E; number system 0 is implied.
+  thenNormalize(BY_ID.upce, function (text) { return /^\d{6}$/.test(text) ? '0' + text : text; });
+  thenValidate(BY_ID.upce, function (text) {
+    if (!/^[01]/.test(text)) return fail('UPC-E starts with 0 or 1');
+  });
+
+  each('databarlimited databarstacked databarstackedomni databartruncated', function (format) {
+    thenNormalize(format, wrapAI('01', 13, 14));
+    format.validate = gtinWithAI('01', 13, 14, format.label);
+    format.placeholder = '(01)00012345678905';
+  });
+  thenValidate(BY_ID.databarlimited, function (text) {
+    if (!/^[01]/.test(stripAI(text, '01'))) return fail('DataBar Limited needs a GTIN that starts with 0 or 1');
+  });
+
+  function checkGtin(full, ai) {
+    return function (text) {
+      const cleaned = strip(ai ? stripAI(text, ai) : text);
+      if (cleaned.length !== full) return null;
+      const want = gs1Check(cleaned.slice(0, -1));
+      if (cleaned.slice(-1) === want) return null;
+      return fail('The last digit should be ' + want + '. Check the number, or leave the last digit off to have it added');
+    };
+  }
+  thenValidate(BY_ID.ean13, checkGtin(13));
+  thenValidate(BY_ID.ean8, checkGtin(8));
+  thenValidate(BY_ID.upca, checkGtin(12));
+  thenValidate(BY_ID.itf14, checkGtin(14));
+  thenValidate(BY_ID.sscc18, checkGtin(18, '00'));
+  each('ean14 databaromni databarlimited databarstacked databarstackedomni databartruncated', function (format) {
+    thenValidate(format, checkGtin(14, '01'));
+  });
+
+  each('gs1-128 gs1datamatrix gs1datamatrixrectangular gs1qrcode gs1dotcode databarexpanded ' +
+    'databarexpandedstacked databaromnicomposite databarlimitedcomposite databarexpandedcomposite ' +
+    'gs1-128composite', function (format) {
+    thenValidate(format, function (text) {
+      if (!/^\(\d{2,4}\)/.test(text)) return fail('Start with an identifier in brackets, like (01)09501101530003');
+    });
+  });
+
+  each('code128 code39ext code93ext telepen codablockf code16k code49 posicode', function (format) {
+    thenValidate(format, function (text) {
+      // eslint-disable-next-line no-control-regex
+      if (/[^\x00-\x7f]/.test(text)) return fail(format.label + ' can’t hold accents or symbols like “é”. Try QR Code or Data Matrix');
+    });
+  });
+
+  BY_ID.bc412.validate = charset(/^[0-9A-NP-Z]+$/, 'BC412 allows digits and A–Z, except the letter O');
+  BY_ID.telepennumeric.validate = evenDigits('Telepen Numeric');
+  BY_ID.telepennumeric.hint = 'even number of digits';
+  BY_ID.channelcode.hint = '2–7 digits · compact channel encoding';
+  BY_ID.channelcode.validate = function (text) {
+    const max = [0, 0, 26, 292, 3493, 44072, 576688, 7742862][text.length];
+    if (!/^\d+$/.test(text) || !max) return fail('Channel Code needs 2–7 digits');
+    if (Number(text) > max) return fail('Channel Code with ' + text.length + ' digits goes up to ' + max);
+    return ok();
+  };
+
+  // Mandatory in the Code 93 specification; scanners reject codes without it.
+  BY_ID.code93.options = { includecheck: true };
+  BY_ID.code93ext.options = { includecheck: true };
+
+  function mod11(digitsText, firstWeight, step) {
+    let sum = 0;
+    for (let i = 0; i < digitsText.length; i++) sum += (digitsText.charCodeAt(i) - 48) * (firstWeight + i * step);
+    return sum % 11;
+  }
+
+  thenValidate(BY_ID.pzn, function (text) {
+    const body = text.slice(0, -1);
+    const want = mod11(body, text.length === 8 ? 1 : 2, 1);
+    if (want === 10) return fail('That isn’t a valid PZN');
+    if (String(want) !== text.slice(-1)) return fail('The last digit should be ' + want + '. Check the number');
+  });
+  BY_ID.pzn.prepare = function (text) {
+    return text.length === 8 ? { options: { pzn8: true } } : {};
+  };
+
+  // bwip-js insists on hyphens because it prints them above the bars. Without
+  // them the bars are plain EAN-13, so encode that instead of failing.
+  const hyphens = function (text) { return (text.match(/-/g) || []).length; };
+  thenNormalize(BY_ID.isbn, function (text) { return upper(text).replace(/^ISBN(?:-1[03])?:?\s*/, '').replace(/\s+/g, '-'); });
+  BY_ID.isbn.validate = function (text) {
+    const cleaned = strip(text);
+    if (/^\d{9}[\dX]$/.test(cleaned)) {
+      const want = (11 - mod11(cleaned.slice(0, 9), 10, -1)) % 11;
+      const digit = want === 10 ? 'X' : String(want);
+      return cleaned.slice(-1) === digit ? ok() : fail('The last character should be ' + digit + '. Check the number');
+    }
+    if (!/^97[89]\d{9,10}$/.test(cleaned)) return fail('ISBN needs 10 digits, or 13 starting with 978 or 979');
+    return checkGtin(13)(cleaned) || ok();
+  };
+  BY_ID.isbn.prepare = function (text) {
+    const cleaned = strip(text);
+    if (hyphens(text) === (cleaned.length === 10 ? 3 : 4)) return {};
+    return { bcid: 'ean13', text: cleaned.length === 10 ? '978' + cleaned.slice(0, 9) : cleaned };
+  };
+
+  thenNormalize(BY_ID.issn, function (text) {
+    const cleaned = strip(upper(text).replace(/^ISSN:?/, ''));
+    return cleaned.length === 8 ? cleaned.slice(0, 4) + '-' + cleaned.slice(4) : cleaned;
+  });
+  thenValidate(BY_ID.issn, function (text) {
+    const cleaned = strip(text);
+    const want = (11 - mod11(cleaned.slice(0, 7), 8, -1)) % 11;
+    const digit = want === 10 ? 'X' : String(want);
+    if (cleaned.slice(-1) !== digit) return fail('The last character should be ' + digit + '. Check the number');
+  });
+
+  thenNormalize(BY_ID.ismn, function (text) { return upper(text).replace(/^ISMN:?\s*/, '').replace(/\s+/g, '-'); });
+  BY_ID.ismn.validate = function (text) {
+    const cleaned = strip(text).replace(/^M/, '9790');
+    if (!/^9790\d{8,9}$/.test(cleaned)) return fail('ISMN is 13 digits starting 979-0, or M and 9 digits');
+    return checkGtin(13)(cleaned) || ok();
+  };
+  BY_ID.ismn.prepare = function (text) {
+    if (hyphens(text) === (/^M/.test(text) ? 3 : 4)) return {};
+    return { bcid: 'ean13', text: strip(text).replace(/^M/, '9790') };
+  };
+
+  // Formats the bundled ZXing reader can decode, so exports can be test-scanned.
+  each('qr microqrcode rectangularmicroqrcode datamatrix datamatrixrectangular datamatrixrectangularextension ' +
+    'azteccode azteccodecompact aztecrune pdf417 pdf417compact micropdf417 maxicode swissqrcode code128 ' +
+    'code39 code39ext code93 code93ext codabar interleaved2of5 telepen telepennumeric codablockf ean13 ean8 ' +
+    'ean14 upca upce itf14 isbn issn ismn sscc18 ean13composite ean8composite upcacomposite upcecomposite ' +
+    'gs1-128 gs1-128composite gs1datamatrix gs1datamatrixrectangular gs1qrcode gs1dldatamatrix gs1dlqrcode ' +
+    'databaromni databarlimited databarstacked databarstackedomni databartruncated databarexpanded ' +
+    'databarexpandedstacked databaromnicomposite databarlimitedcomposite databarexpandedcomposite pzn code32 ' +
+    'hibcqrcode hibcdatamatrix hibcdatamatrixrectangular hibcazteccode hibcpdf417 hibcmicropdf417 ' +
+    'hibccode128 hibccode39 hibccodablockf identcode leitcode', function (format) { format.scan = true; });
+
+  // Largest logo (percent of width) each format can lose and still be read.
+  // Aztec, MaxiCode, and Micro QR keep essential marks in the middle, and Swiss
+  // QR-bills must carry the Swiss cross there, so those take no logo.
+  BY_ID.qr.logoMax = 22;
+  each('gs1qrcode gs1dlqrcode hibcqrcode', function (format) {
+    format.logoMax = 20;
+    format.logoOptions = { eclevel: 'H' };
+  });
+  each('datamatrix gs1datamatrix gs1dldatamatrix hibcdatamatrix', function (format) { format.logoMax = 16; });
+
+  // What to hand bwip-js for this text.
+  function spec(formatOrId, text, hasLogo) {
+    const format = resolveFormat(formatOrId);
+    const special = format.prepare ? format.prepare(text) : {};
+    const options = Object.assign({}, format.options, special.options, hasLogo ? format.logoOptions : null);
+    // The smallest Data Matrix has no room for a logo.
+    if (hasLogo && format.id === 'datamatrix' && text.length <= 3) options.version = '14x14';
+    return { bcid: special.bcid || format.bcid, text: special.text || text, options: options };
+  }
+
+  function tidy(id, text) {
+    const format = get(id);
+    const value = String(text || '').trim();
+    return value && format.normalize ? format.normalize(value) : value;
+  }
+
   CB.formats = {
+    tidy: tidy,
+    spec: spec,
     GROUPS: GROUPS,
     list: FORMATS,
     byId: BY_ID,

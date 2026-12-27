@@ -59,7 +59,7 @@
     } : null;
   }
 
-  async function decodeWithEngines(pixels, signal, timings) {
+  async function decodeWithEngines(pixels, signal, timings, anyFormat) {
     validatePixels(pixels);
     if (signal && signal.aborted) throw abortError();
     timings = timings || {};
@@ -81,7 +81,7 @@
       timings.attempts += 1;
       try {
         codes = await global.ZXingWASM.readBarcodes(pixels, {
-          formats: ['QRCode'], maxNumberOfSymbols: 1, textMode: 'Plain',
+          formats: anyFormat ? [] : ['QRCode'], maxNumberOfSymbols: 1, textMode: 'Plain',
           tryHarder: true, tryRotate: true, tryInvert: true,
           tryDownscale: true, tryDenoise: true, returnErrors: false
         });
@@ -101,6 +101,10 @@
       enhancedError = error;
     }
     if (signal && signal.aborted) throw abortError();
+    if (anyFormat) {
+      if (enhancedError) throw new Error('The code reader is unavailable. Please retry the check.');
+      return null;
+    }
     // The independent decoder still recovers some images ZXing misses.
     const fallbackStarted = performance.now();
     timings.attempts += 1;
@@ -112,9 +116,9 @@
     return null;
   }
 
-  async function measureImageData(pixels, signal) {
+  async function measureImageData(pixels, signal, anyFormat) {
     const timings = {};
-    const code = await decodeWithEngines(pixels, signal, timings);
+    const code = await decodeWithEngines(pixels, signal, timings, anyFormat);
     return { code: code, timings: timings };
   }
 
@@ -124,47 +128,67 @@
     return error;
   }
 
-  function readImageData(pixels, options) {
-    const signal = options && options.signal;
+  // One worker is kept between reads so automatic checks don't reload the
+  // decoder each time. Stopping a read in progress means replacing the worker.
+  let shared = null;
+  let queue = Promise.resolve();
+
+  function dropWorker() {
+    if (shared) shared.terminate();
+    shared = null;
+  }
+
+  function readOnce(pixels, options) {
+    const signal = options.signal;
+    const anyFormat = !!options.anyFormat;
     return new Promise(function (resolve, reject) {
-      let worker;
       let timer;
       let settled = false;
       function finish(error, result) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        if (worker) worker.terminate();
+        if (shared) shared.onmessage = shared.onerror = null;
         if (signal) signal.removeEventListener('abort', cancel);
         if (error) reject(error);
-        else resolve(options && options.detailed ? result : result.code);
+        else resolve(options.detailed ? result : result.code);
       }
-      function cancel() { finish(abortError()); }
-      if (signal && signal.aborted) return cancel();
+      function cancel() { dropWorker(); finish(abortError()); }
+      if (signal && signal.aborted) return finish(abortError());
       if (signal) signal.addEventListener('abort', cancel, { once: true });
       function fallback() {
-        if (worker) worker.terminate();
+        dropWorker();
         clearTimeout(timer);
         // file:// browsers may disallow workers; still work entirely offline.
         timer = setTimeout(async function () {
           if (settled) return;
-          try { finish(null, await measureImageData(pixels, signal)); }
+          try { finish(null, await measureImageData(pixels, signal, anyFormat)); }
           catch (error) { finish(error); }
         }, 0);
       }
       if (!workerUrl || typeof global.Worker !== 'function') return fallback();
       try {
-        worker = new global.Worker(workerUrl);
-        worker.onmessage = function (event) {
+        if (!shared) shared = new global.Worker(workerUrl);
+        shared.onmessage = function (event) {
           if (event.data.error) finish(new Error(event.data.error));
           else finish(null, event.data.result);
         };
-        worker.onerror = function (event) { event.preventDefault(); fallback(); };
-        timer = setTimeout(function () { finish(new Error('QR check timed out. Try a smaller export.')); }, 15000);
+        shared.onerror = function (event) { event.preventDefault(); fallback(); };
+        timer = setTimeout(function () {
+          dropWorker();
+          finish(new Error('The check timed out. Try a smaller size.'));
+        }, 15000);
         // Clone instead of transferring the caller's image buffer.
-        worker.postMessage({ data: pixels.data, width: pixels.width, height: pixels.height });
+        shared.postMessage({ data: pixels.data, width: pixels.width, height: pixels.height, anyFormat: anyFormat });
       } catch (error) { fallback(); }
     });
+  }
+
+  function readImageData(pixels, options) {
+    const run = function () { return readOnce(pixels, options || {}); };
+    const result = queue.then(run, run);
+    queue = result.catch(function () {});
+    return result;
   }
 
   CB.qrReader = {

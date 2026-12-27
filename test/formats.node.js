@@ -159,8 +159,10 @@ test('QR payload builders cover Canva-style content types', function () {
   assert(CB.payloads.build('phone', { number: '+1 555 0100' }) === 'tel:+15550100', 'phone');
   assert(CB.payloads.detect('BEGIN:VCARD\nFN:Ada\nEND:VCARD') === 'vcard', 'vcard detect');
   assert(CB.payloads.parse('geo:51.5,-0.12').fields.lat === '51.5', 'geo parse');
-  const wifi = CB.payloads.random('wifi');
-  assert(wifi.text.indexOf('WIFI:') === 0 && wifi.fields.ssid, 'random wifi');
+  CB.payloads.KINDS.forEach(function (kind) {
+    const sample = CB.payloads.example(kind.id);
+    assert(sample.text && CB.payloads.validate(kind.id, sample.fields).ok, kind.id + ' example is valid');
+  });
 });
 
 test('quiet zone converts across 2D and 1D', function () {

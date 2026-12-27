@@ -3,6 +3,8 @@
 
   const CB = global.CodesBared = global.CodesBared || {};
   const TARGET = 7.0;
+  // Below this, phone cameras start to struggle.
+  const SCAN_MIN = 4.0;
 
   function hexToRgb(hex) {
     const h = String(hex || '').replace('#', '');
@@ -89,7 +91,7 @@
 
   function contrastLabel(ratio) {
     if (ratio >= TARGET) return { label: 'solid', level: 'ok' };
-    if (ratio >= 4.0) return { label: 'risky', level: 'risky' };
+    if (ratio >= SCAN_MIN) return { label: 'risky', level: 'risky' };
     return { label: 'low contrast', level: 'poor' };
   }
 
@@ -194,6 +196,10 @@
 
   CB.colors = {
     TARGET: TARGET,
+    SCAN_MIN: SCAN_MIN,
+    isInverted: function (dark, light) {
+      return relLuminance(hexToRgb(dark)) > relLuminance(hexToRgb(light));
+    },
     hexToRgb: hexToRgb,
     rgbToHex: rgbToHex,
     contrastRatio: contrastRatio,

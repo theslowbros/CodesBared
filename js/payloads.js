@@ -3,53 +3,113 @@
 
   const CB = global.CodesBared = global.CodesBared || {};
 
+  // One entry per kind of QR content. The form is drawn from `fields`.
   const KINDS = [
-    { id: 'text', label: 'Text', fields: ['value'] },
-    { id: 'url', label: 'URL', fields: ['value'] },
-    { id: 'wifi', label: 'Wi-Fi', fields: ['ssid', 'password', 'security'] },
-    { id: 'email', label: 'Email', fields: ['address', 'subject', 'body'] },
-    { id: 'phone', label: 'Phone', fields: ['number'] },
-    { id: 'sms', label: 'SMS', fields: ['number', 'message'] },
-    { id: 'vcard', label: 'Contact', fields: ['name', 'phone', 'email'] },
-    { id: 'geo', label: 'Place', fields: ['lat', 'lon'] }
+    { id: 'url', label: 'Link', fields: [
+      { id: 'value', label: 'Web address', placeholder: 'example.com', type: 'url', required: true }
+    ] },
+    { id: 'text', label: 'Text', fields: [
+      { id: 'value', label: 'Text', placeholder: 'Anything you like', type: 'textarea', required: true }
+    ] },
+    { id: 'wifi', label: 'Wi-Fi', fields: [
+      { id: 'ssid', label: 'Network name', placeholder: 'My network', required: true },
+      { id: 'security', label: 'Security', type: 'select', value: 'WPA', options: [
+        ['WPA', 'WPA / WPA2 / WPA3'], ['WEP', 'WEP (old routers)'], ['nopass', 'None (open network)']
+      ] },
+      { id: 'password', label: 'Password', placeholder: 'Network password', hint: 'Never saved. It is only inside the code you download.' },
+      { id: 'hidden', label: 'Hidden network', type: 'checkbox' }
+    ] },
+    { id: 'vcard', label: 'Contact', fields: [
+      { id: 'firstName', label: 'First name', half: true },
+      { id: 'lastName', label: 'Last name', half: true },
+      { id: 'phone', label: 'Phone', type: 'tel', placeholder: '+1 555 010 0000' },
+      { id: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
+      { id: 'org', label: 'Company', half: true },
+      { id: 'title', label: 'Job title', half: true },
+      { id: 'url', label: 'Website', type: 'url', placeholder: 'example.com' }
+    ] },
+    { id: 'email', label: 'Email', fields: [
+      { id: 'address', label: 'Send to', type: 'email', placeholder: 'name@example.com', required: true },
+      { id: 'subject', label: 'Subject' },
+      { id: 'body', label: 'Message', type: 'textarea' }
+    ] },
+    { id: 'phone', label: 'Phone', fields: [
+      { id: 'number', label: 'Phone number', type: 'tel', placeholder: '+1 555 010 0000', required: true }
+    ] },
+    { id: 'sms', label: 'SMS', fields: [
+      { id: 'number', label: 'Send to', type: 'tel', placeholder: '+1 555 010 0000', required: true },
+      { id: 'message', label: 'Message', type: 'textarea' }
+    ] },
+    { id: 'geo', label: 'Place', fields: [
+      { id: 'lat', label: 'Latitude', placeholder: '51.5007', required: true, half: true },
+      { id: 'lon', label: 'Longitude', placeholder: '-0.1246', required: true, half: true }
+    ] }
   ];
 
-  const LABELS = {
-    value: 'Content',
-    ssid: 'Network',
-    password: 'Password',
-    security: 'Security',
-    address: 'Address',
-    subject: 'Subject',
-    body: 'Body',
-    number: 'Number',
-    message: 'Message',
-    name: 'Name',
-    phone: 'Phone',
-    email: 'Email',
-    lat: 'Latitude',
-    lon: 'Longitude'
-  };
+  function kindOf(id) {
+    return KINDS.filter(function (kind) { return kind.id === id; })[0] || KINDS[1];
+  }
+
+  function trimmed(fields, id) {
+    return String(fields[id] == null ? '' : fields[id]).trim();
+  }
 
   function escWifi(value) {
     return String(value || '').replace(/([\\;,:"])/g, '\\$1');
   }
 
+  function escCard(value) {
+    return String(value || '').replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  }
+
+  function unescCard(value) {
+    return String(value || '').replace(/\\([\\;,nN])/g, function (all, c) {
+      return c === 'n' || c === 'N' ? '\n' : c;
+    });
+  }
+
+  // Splits on an unescaped separator so "Lee\, Ann;Bo" gives two parts.
+  function splitCard(value) {
+    const parts = [''];
+    (String(value || '').match(/\\.|[^]/g) || []).forEach(function (piece) {
+      if (piece === ';') parts.push('');
+      else parts[parts.length - 1] += piece;
+    });
+    return parts.map(unescCard);
+  }
+
+  function decode(value) {
+    try { return decodeURIComponent(value); }
+    catch (err) { return value; }
+  }
+
+  // "example.com:8080" and "localhost:3000" have a port, not a scheme.
+  function withScheme(value) {
+    if (!value) return '';
+    if (/^(?:tel|sms|smsto|mailto|geo):/i.test(value)) return value;
+    const hostPort = /^[^\/?#\s:]+:\d{1,5}(?:[\/?#]|$)/.test(value);
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !hostPort) return value;
+    return 'https://' + value;
+  }
+
+  function telNumber(value) {
+    return String(value || '').replace(/[\s().-]/g, '');
+  }
+
   function build(kind, fields) {
     fields = fields || {};
-    const value = String(fields.value || '').trim();
-    if (kind === 'url') {
-      if (!value) return '';
-      return /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : 'https://' + value;
-    }
+    if (kind === 'url') return withScheme(trimmed(fields, 'value'));
     if (kind === 'wifi') {
-      const ssid = String(fields.ssid || '').trim();
-      if (!ssid) return '';
+      // Spaces can be part of a network name, so only reject a blank one.
+      const ssid = String(fields.ssid || '');
+      if (!ssid.trim()) return '';
       const type = fields.security || 'WPA';
-      return 'WIFI:T:' + type + ';S:' + escWifi(ssid) + ';P:' + escWifi(fields.password || '') + ';;';
+      return 'WIFI:T:' + type + ';S:' + escWifi(ssid) + ';' +
+        (type === 'nopass' ? '' : 'P:' + escWifi(fields.password) + ';') +
+        (fields.hidden ? 'H:true;' : '') + ';';
     }
     if (kind === 'email') {
-      const address = String(fields.address || '').trim();
+      const address = trimmed(fields, 'address');
       if (!address) return '';
       const q = [];
       if (fields.subject) q.push('subject=' + encodeURIComponent(fields.subject));
@@ -57,31 +117,87 @@
       return 'mailto:' + address + (q.length ? '?' + q.join('&') : '');
     }
     if (kind === 'phone') {
-      const number = String(fields.number || '').trim();
-      return number ? 'tel:' + number.replace(/\s+/g, '') : '';
+      const number = telNumber(fields.number);
+      return number ? 'tel:' + number : '';
     }
     if (kind === 'sms') {
-      const number = String(fields.number || '').trim();
+      const number = telNumber(fields.number);
       if (!number) return '';
-      const msg = String(fields.message || '').trim();
-      return 'sms:' + number.replace(/\s+/g, '') + (msg ? '?body=' + encodeURIComponent(msg) : '');
+      const msg = trimmed(fields, 'message');
+      return 'sms:' + number + (msg ? '?body=' + encodeURIComponent(msg) : '');
     }
     if (kind === 'vcard') {
-      const name = String(fields.name || '').trim();
-      if (!name) return '';
-      const lines = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + name];
-      if (fields.phone) lines.push('TEL:' + fields.phone);
-      if (fields.email) lines.push('EMAIL:' + fields.email);
+      const first = trimmed(fields, 'firstName');
+      const last = trimmed(fields, 'lastName');
+      const org = trimmed(fields, 'org');
+      const full = [first, last].filter(Boolean).join(' ') || trimmed(fields, 'name') || org;
+      if (!full) return '';
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
+      // N is required by vCard 3.0; some phones drop a contact without it.
+      lines.push('N:' + escCard(last) + ';' + escCard(first || (last ? '' : full)) + ';;;');
+      lines.push('FN:' + escCard(full));
+      if (org) lines.push('ORG:' + escCard(org));
+      if (trimmed(fields, 'title')) lines.push('TITLE:' + escCard(trimmed(fields, 'title')));
+      if (trimmed(fields, 'phone')) lines.push('TEL:' + escCard(trimmed(fields, 'phone')));
+      if (trimmed(fields, 'email')) lines.push('EMAIL:' + escCard(trimmed(fields, 'email')));
+      if (trimmed(fields, 'url')) lines.push('URL:' + withScheme(trimmed(fields, 'url')));
       lines.push('END:VCARD');
-      return lines.join('\n');
+      return lines.join('\r\n');
     }
     if (kind === 'geo') {
-      const lat = String(fields.lat || '').trim();
-      const lon = String(fields.lon || '').trim();
-      if (!lat || !lon) return '';
-      return 'geo:' + lat + ',' + lon;
+      const lat = trimmed(fields, 'lat');
+      const lon = trimmed(fields, 'lon');
+      return lat && lon ? 'geo:' + lat + ',' + lon : '';
     }
-    return value;
+    return String(fields.value == null ? '' : fields.value).trim();
+  }
+
+  function bad(field, message) {
+    return { ok: false, field: field, message: message };
+  }
+
+  // `empty` means nothing has been typed yet, so the form should stay quiet.
+  function validate(kind, fields) {
+    fields = fields || {};
+    const spec = kindOf(kind);
+    const typed = spec.fields.some(function (field) {
+      return field.type !== 'select' && field.type !== 'checkbox' && trimmed(fields, field.id);
+    });
+    if (!typed) return { ok: false, empty: true, message: '' };
+    for (let i = 0; i < spec.fields.length; i++) {
+      const field = spec.fields[i];
+      if (field.required && !trimmed(fields, field.id)) return bad(field.id, 'Add the ' + field.label.toLowerCase() + '.');
+    }
+    const email = /^[^\s@]+@[^\s@]+$/;
+    const phone = /^[+*#]?[\d*#,;]{2,}$/;
+    if (kind === 'url') {
+      const value = trimmed(fields, 'value');
+      if (/\s/.test(value)) return bad('value', 'Web addresses can’t contain spaces. Use Text for a sentence.');
+    }
+    if (kind === 'wifi' && fields.security !== 'nopass' && !fields.password) {
+      return bad('password', 'Add the password, or set Security to None.');
+    }
+    if (kind === 'email' && !email.test(trimmed(fields, 'address'))) {
+      return bad('address', 'That doesn’t look like an email address.');
+    }
+    if ((kind === 'phone' || kind === 'sms') && !phone.test(telNumber(fields.number))) {
+      return bad('number', 'Use digits, with + and the country code if you can.');
+    }
+    if (kind === 'vcard') {
+      if (!build(kind, fields)) return bad('firstName', 'Add a name or a company.');
+      if (trimmed(fields, 'email') && !email.test(trimmed(fields, 'email'))) {
+        return bad('email', 'That doesn’t look like an email address.');
+      }
+    }
+    if (kind === 'geo') {
+      const inRange = function (id, max) {
+        const text = trimmed(fields, id);
+        return /^-?\d+(\.\d+)?$/.test(text) && Math.abs(Number(text)) <= max;
+      };
+      if (!inRange('lat', 90)) return bad('lat', 'Latitude is a number from -90 to 90.');
+      if (!inRange('lon', 180)) return bad('lon', 'Longitude is a number from -180 to 180.');
+    }
+    return { ok: true };
   }
 
   function detect(text) {
@@ -96,47 +212,69 @@
     return 'text';
   }
 
+  function query(text) {
+    const at = text.indexOf('?');
+    const out = {};
+    if (at === -1) return out;
+    text.slice(at + 1).split('&').forEach(function (pair) {
+      const eq = pair.indexOf('=');
+      if (eq > 0) out[pair.slice(0, eq).toLowerCase()] = decode(pair.slice(eq + 1));
+    });
+    return out;
+  }
+
   function parse(text) {
     const kind = detect(text);
     const raw = String(text || '');
     const fields = {};
     if (kind === 'wifi') {
+      const body = raw.slice(5);
       const grab = function (key) {
-        const match = raw.match(new RegExp('(?:^|;)' + key + ':((?:[^\\\\;]|\\\\.)*)', 'i'));
+        const match = body.match(new RegExp('(?:^|;)' + key + ':((?:[^\\\\;]|\\\\.)*)', 'i'));
         return match ? match[1].replace(/\\([\\;,:"])/g, '$1') : '';
       };
       fields.ssid = grab('S');
       fields.password = grab('P');
-      fields.security = grab('T') || 'WPA';
+      const type = grab('T');
+      fields.security = /^nopass$/i.test(type) ? 'nopass' : (/^WEP$/i.test(type) ? 'WEP' : 'WPA');
+      fields.hidden = /^true$/i.test(grab('H'));
     } else if (kind === 'email') {
       const body = raw.replace(/^mailto:/i, '');
-      const parts = body.split('?');
-      fields.address = decodeURIComponent(parts[0] || '');
-      const query = parts[1] || '';
-      query.split('&').forEach(function (pair) {
-        const bits = pair.split('=');
-        const key = (bits[0] || '').toLowerCase();
-        const val = decodeURIComponent((bits[1] || '').replace(/\+/g, ' '));
-        if (key === 'subject') fields.subject = val;
-        if (key === 'body') fields.body = val;
-      });
+      const q = query(body);
+      fields.address = decode(body.split('?')[0]);
+      if (q.subject) fields.subject = q.subject;
+      if (q.body) fields.body = q.body;
     } else if (kind === 'phone') {
       fields.number = raw.replace(/^tel:/i, '');
     } else if (kind === 'sms') {
       const body = raw.replace(/^sms(to)?:/i, '');
-      const parts = body.split('?');
-      fields.number = parts[0] || '';
-      const q = parts[1] || '';
-      const match = q.match(/(?:^|&)body=([^&]*)/i);
-      fields.message = match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : '';
+      fields.number = body.split('?')[0];
+      fields.message = query(body).body || '';
     } else if (kind === 'vcard') {
+      let full = '';
       raw.split(/\r?\n/).forEach(function (line) {
-        if (/^FN:/i.test(line)) fields.name = line.slice(3);
-        if (/^TEL:/i.test(line)) fields.phone = line.slice(4);
-        if (/^EMAIL:/i.test(line)) fields.email = line.slice(6);
+        const match = /^([A-Z]+)(?:;[^:]*)?:(.*)$/i.exec(line);
+        if (!match) return;
+        const key = match[1].toUpperCase();
+        if (key === 'N') {
+          const parts = splitCard(match[2]);
+          fields.lastName = parts[0] || '';
+          fields.firstName = parts[1] || '';
+        }
+        if (key === 'FN') full = unescCard(match[2]);
+        if (key === 'ORG') fields.org = unescCard(match[2]);
+        if (key === 'TITLE') fields.title = unescCard(match[2]);
+        if (key === 'TEL') fields.phone = unescCard(match[2]);
+        if (key === 'EMAIL') fields.email = unescCard(match[2]);
+        if (key === 'URL') fields.url = match[2];
       });
+      if (!fields.firstName && !fields.lastName && full) {
+        const words = full.split(' ');
+        fields.lastName = words.length > 1 ? words.pop() : '';
+        fields.firstName = words.join(' ');
+      }
     } else if (kind === 'geo') {
-      const bits = raw.replace(/^geo:/i, '').split(',');
+      const bits = raw.replace(/^geo:/i, '').split(/[,;?]/);
       fields.lat = bits[0] || '';
       fields.lon = bits[1] || '';
     } else {
@@ -145,65 +283,48 @@
     return { kind: kind, fields: fields };
   }
 
-  function randInt(min, max) {
-    return min + Math.floor(Math.random() * (max - min + 1));
+  // Plain-language summary of what a phone will do with the code.
+  function describe(kind, fields) {
+    const text = build(kind, fields);
+    if (!text) return '';
+    if (kind === 'url') return 'Opens ' + text;
+    if (kind === 'wifi') return 'Joins “' + fields.ssid + '”';
+    if (kind === 'email') return 'Starts an email to ' + trimmed(fields, 'address');
+    if (kind === 'phone') return 'Calls ' + trimmed(fields, 'number');
+    if (kind === 'sms') return 'Starts a text to ' + trimmed(fields, 'number');
+    if (kind === 'vcard') return 'Adds a contact';
+    if (kind === 'geo') return 'Opens a map';
+    return 'Shows this text';
   }
 
-  function randChars(alphabet, len) {
-    let out = '';
-    for (let i = 0; i < len; i++) out += alphabet.charAt(randInt(0, alphabet.length - 1));
-    return out;
-  }
+  const EXAMPLES = {
+    url: { value: 'example.com/menu' },
+    text: { value: 'Table 12 · Thanks for coming!' },
+    wifi: { ssid: 'Café Guest', password: 'welcome-2024', security: 'WPA', hidden: false },
+    email: { address: 'hello@example.com', subject: 'Hello', body: 'I have a question about…' },
+    phone: { number: '+1 555 010 0000' },
+    sms: { number: '+1 555 010 0000', message: 'Hi! I’d like to book a table.' },
+    vcard: {
+      firstName: 'Ada', lastName: 'Lovelace', phone: '+1 555 010 0000', email: 'ada@example.com',
+      org: 'Analytical Engines', title: 'Programmer', url: 'example.com'
+    },
+    geo: { lat: '51.5007', lon: '-0.1246' }
+  };
 
-  function randomFields(kind) {
-    const n = randChars('abcdefghijklmnopqrstuvwxyz', 6);
-    if (kind === 'url') return { value: 'example.com/r/' + n };
-    if (kind === 'wifi') {
-      return {
-        ssid: 'Net-' + n,
-        password: randChars('abcdefghijkmnopqrstuvwxyz23456789', 10),
-        security: ['WPA', 'WPA', 'WEP', 'nopass'][randInt(0, 3)]
-      };
-    }
-    if (kind === 'email') {
-      return {
-        address: n + '@example.com',
-        subject: 'Hello ' + n,
-        body: 'Random note ' + n
-      };
-    }
-    if (kind === 'phone') return { number: '+1555' + randChars('0123456789', 7) };
-    if (kind === 'sms') {
-      return { number: '+1555' + randChars('0123456789', 7), message: 'Hi ' + n };
-    }
-    if (kind === 'vcard') {
-      const name = n.charAt(0).toUpperCase() + n.slice(1) + ' Ada';
-      return {
-        name: name,
-        phone: '+1555' + randChars('0123456789', 7),
-        email: n + '@example.com'
-      };
-    }
-    if (kind === 'geo') {
-      const lat = (Math.random() * 160 - 80).toFixed(4);
-      const lon = (Math.random() * 360 - 180).toFixed(4);
-      return { lat: lat, lon: lon };
-    }
-    return { value: 'CB-' + n.toUpperCase() + '-' + randChars('0123456789', 4) };
-  }
-
-  function random(kind) {
-    const id = kind || 'text';
-    const fields = randomFields(id);
+  function example(kind) {
+    const id = kindOf(kind).id;
+    const fields = Object.assign({}, EXAMPLES[id]);
     return { kind: id, fields: fields, text: build(id, fields) };
   }
 
   CB.payloads = {
     KINDS: KINDS,
-    LABELS: LABELS,
+    kindOf: kindOf,
     build: build,
+    validate: validate,
+    describe: describe,
     detect: detect,
     parse: parse,
-    random: random
+    example: example
   };
 })(typeof window !== 'undefined' ? window : globalThis);

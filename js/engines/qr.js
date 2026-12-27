@@ -137,20 +137,33 @@
     ]
   };
 
-  function requireQRCode() {
-    if (typeof QRCode === 'undefined') {
-      throw new Error('qrcode.js is not loaded');
-    }
-  }
+  let lastModel = null;
 
-  function buildModel(text, highEc) {
-    requireQRCode();
-    const scratch = document.createElement('div');
-    const inst = new QRCode(scratch, {
+  // bwip-js picks the smallest symbol for the text (numeric, alphanumeric, or
+  // UTF-8 bytes) and this file only draws it.
+  function buildModel(text, level, hasLogo) {
+    if (typeof bwipjs === 'undefined') throw new Error('bwip-js is not loaded');
+    if (lastModel && lastModel.text === text && lastModel.level === level && lastModel.hasLogo === hasLogo) return lastModel;
+    let raw;
+    try {
+      raw = bwipjs.raw({ bcid: 'qrcode', text: text, eclevel: level })[0];
+      // The smallest QR codes can't always spare the modules a logo covers.
+      // From version 4 (33 modules) up they can.
+      if (hasLogo && raw.pixx < 33) raw = bwipjs.raw({ bcid: 'qrcode', text: text, eclevel: level, version: '4' })[0];
+    } catch (err) {
+      if (/NoValidSymbol|exceed/i.test(String(err && err.message || err))) {
+        throw new Error('That’s too much for one QR code. Shorten it' + (level === 'M' || level === 'L' ? '.' : ', or lower the error correction.'));
+      }
+      throw err;
+    }
+    lastModel = {
       text: text,
-      correctLevel: highEc ? QRCode.CorrectLevel.H : QRCode.CorrectLevel.M
-    });
-    return inst._oQRCode;
+      level: level,
+      hasLogo: hasLogo,
+      getModuleCount: function () { return raw.pixx; },
+      isDark: function (row, col) { return raw.pixs[row * raw.pixx + col] === 1; }
+    };
+    return lastModel;
   }
 
   function inBlock(row, col, top, left, size) {
@@ -1066,7 +1079,7 @@
       return mark ? normalizeEye(Object.assign({}, src, mark)) : eye;
     });
     return {
-      module: src.module || 'square',
+      module: MODULE_IDS.indexOf(src.module) === -1 ? 'square' : src.module,
       moduleMix: normalizeMix(src.moduleMix),
       moduleR: src.moduleR != null ? clampPct(src.moduleR) : 80,
       moduleScale: clampModuleScale(src.moduleScale),
@@ -1190,6 +1203,20 @@
       ctx.clearRect(0, 0, sizePx, sizePx);
     }
 
+    // Plain squares land on whole pixels, so the PNG has no blurry edges.
+    if (isCrisp(style) && !style.splitInk && cell >= 2) {
+      darkFill(ctx, sizePx, dark, gradient);
+      const edge = function (n) { return Math.round((n + quietModules) * cell); };
+      const count = model.getModuleCount();
+      for (let row = 0; row < count; row++) {
+        for (let col = 0; col < count; col++) {
+          if (!model.isDark(row, col)) continue;
+          ctx.fillRect(edge(col), edge(row), edge(col + 1) - edge(col), edge(row + 1) - edge(row));
+        }
+      }
+      return canvas;
+    }
+
     if (gradient && gradient.from && gradient.to) {
       const ink = makeLayer(sizePx);
       const ictx = ink.getContext('2d');
@@ -1273,7 +1300,7 @@
 
   function extraStatus(style, hasLogo) {
     const bits = [];
-    if (hasLogo) bits.push('logo on · EC:H');
+    if (hasLogo) bits.push('logo on');
     const fancyModule = style.module !== 'square';
     const fancyEye = style.eyeBorder === 'hexagon' || style.eyeRot ||
       style.eyeOuterR > 1 || style.eyeInnerR > 1 ||
@@ -1333,7 +1360,7 @@
     smoothCorners: smoothCorners,
     svgGradient: svgGradient,
     available: function () {
-      return typeof QRCode !== 'undefined';
+      return typeof bwipjs !== 'undefined';
     },
     render: function (text, options) {
       const size = options.size;
@@ -1342,7 +1369,8 @@
       const light = options.transparent ? null : options.light;
       const hasLogo = !!options.logoDataUrl;
       const style = normalizeStyle(options);
-      const model = buildModel(text, hasLogo);
+      const level = /^[LMQH]$/.test(options.ec) ? options.ec : (hasLogo ? 'H' : 'M');
+      const model = buildModel(text, level, hasLogo);
       const canvas = drawCanvas(model, size, quiet, dark, light, style);
       const svg = buildSvg(model, size, quiet, dark, light, style);
       return {

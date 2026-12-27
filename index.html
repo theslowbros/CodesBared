@@ -3,367 +3,247 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CodesBared</title>
+  <title>CodesBared · QR code and barcode generator</title>
+  <meta name="description" content="Make QR codes and 100 kinds of barcode. Free, private, and works offline: everything stays in your browser.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <div class="page">
     <header class="top">
-      <h1>CodesBared</h1>
+      <div>
+        <h1>CodesBared</h1>
+        <p class="tagline">QR codes and barcodes. Nothing you type leaves your browser.</p>
+      </div>
+      <button type="button" class="text-btn" id="resetBtn">Reset</button>
     </header>
+    <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
     <main class="app">
-      <section class="controls">
-        <div class="format-picker">
-          <div class="format-cats" id="formatCats" role="tablist" aria-label="Format category"></div>
-          <input id="formatFilter" type="search" placeholder="Search formats" autocomplete="off" aria-label="Search formats">
-          <div class="format-chips" id="formatChips" role="listbox" aria-label="Formats"></div>
-          <input type="hidden" id="formatSelect" value="qr">
-        </div>
+      <section class="controls" aria-label="Code settings">
 
-        <label class="field">
-          <span class="field-label">Content</span>
-          <div class="content-wrap">
-            <textarea id="input" rows="1" placeholder="URL or text" autofocus autocomplete="off" spellcheck="false"></textarea>
-            <button type="button" class="random-btn" id="randomBtn" title="Random valid content for this format">Random</button>
+        <section class="group" aria-label="Type">
+          <div class="tabs" id="formatCats" role="group" aria-label="Kind of code"></div>
+          <div id="formatBrowse" hidden>
+            <input id="formatFilter" type="search" placeholder="Search 100 formats" autocomplete="off" aria-label="Search formats">
+            <div class="format-chips" id="formatChips" role="group" aria-label="Formats"></div>
+            <p class="hint" id="formatAbout"></p>
           </div>
-          <span class="format-hint" id="formatHint"></span>
-        </label>
+        </section>
 
-        <div class="field" id="qrContentSection">
-          <span class="field-label">QR content</span>
-          <div class="choice-row" id="qrKindBtns"></div>
-          <div class="qr-fields" id="qrFields"></div>
-        </div>
+        <section class="group" aria-labelledby="contentHead">
+          <div class="group-head">
+            <h2 id="contentHead">Content</h2>
+            <button type="button" class="text-btn" id="exampleBtn">Try an example</button>
+          </div>
+          <div class="tabs" id="kindBtns" role="group" aria-label="What the QR code does"></div>
+          <form id="contentForm" class="form" autocomplete="off" novalidate></form>
+          <p class="hint" id="contentMsg" aria-live="polite"></p>
+        </section>
 
-        <div class="field">
-          <span class="field-label">Size</span>
-          <div class="size-row">
-            <div class="options">
-              <button type="button" class="size-btn" data-size="180">180</button>
-              <button type="button" class="size-btn active" data-size="240">240</button>
-              <button type="button" class="size-btn" data-size="320">320</button>
-              <button type="button" class="size-btn" data-size="400">400</button>
+        <section class="group" aria-labelledby="styleHead">
+          <h2 id="styleHead">Style</h2>
+          <div id="presetWrap">
+            <div class="presets" id="presets" role="group" aria-label="Ready-made styles"></div>
+            <div class="saved" id="savedStyles" role="group" aria-label="Your saved styles"></div>
+            <div class="inline-actions">
+              <button type="button" class="text-btn" id="saveStyleBtn">Save this style</button>
+              <button type="button" class="text-btn" id="copyLinkBtn" title="The link holds the style only, not your content or images">Copy style link</button>
             </div>
-            <label class="size-custom">
-              <input type="number" id="sizeCustom" value="240" min="50" max="2000" step="10">
-              <span id="sizeUnitLabel">px</span>
+            <form class="inline-form" id="saveStyleForm" hidden>
+              <input type="text" id="styleName" maxlength="40" placeholder="Style name" aria-label="Style name">
+              <button type="submit" class="btn">Save</button>
+            </form>
+          </div>
+
+          <div class="color-row">
+            <div data-color="dark" data-label="Code"></div>
+            <button type="button" class="swap-btn" id="swapColors" title="Swap colors" aria-label="Swap colors">⇄</button>
+            <div data-color="light" data-label="Background"></div>
+          </div>
+          <div class="row-between">
+            <label class="check"><input type="checkbox" data-check="transparent"> Transparent background</label>
+            <button type="button" class="text-btn" id="fixContrast" hidden>Fix contrast</button>
+          </div>
+
+          <div id="logoWrap">
+            <div class="logo-row">
+              <label class="btn file-btn"><span id="logoLabel">Add logo</span><input type="file" id="logoInput" accept="image/*"></label>
+              <img class="thumb" id="logoThumb" alt="Your logo" hidden>
+              <button type="button" class="text-btn" id="logoClear" hidden>Remove</button>
+            </div>
+            <div id="logoSizeWrap" hidden><div data-slider="logoPct" data-label="Logo size" data-unit="%"></div></div>
+          </div>
+          <p class="hint" id="noLogo" hidden></p>
+
+          <details class="more" id="customize">
+            <summary>Customize pattern and corners</summary>
+            <div class="more-body">
+              <h3>Pattern</h3>
+              <div class="choices" data-choice="module" id="moduleBtns">
+                <button type="button" data-value="square">Square</button>
+                <button type="button" data-value="rounded">Round</button>
+                <button type="button" data-value="dots">Dots</button>
+                <button type="button" data-value="smooth">Smooth</button>
+                <button type="button" data-value="mix">Mix</button>
+                <button type="button" data-value="custom">Your image</button>
+              </div>
+              <div class="stamps" data-choice="module" id="moduleStamps"></div>
+              <p class="hint" data-when="mix">Pick the shapes to mix.</p>
+              <div class="logo-row" data-when="custom">
+                <label class="btn file-btn"><span id="shapeLabel">Upload shape</span><input type="file" id="shapeInput" accept="image/*"></label>
+                <img class="thumb" id="shapeThumb" alt="Your shape" hidden>
+              </div>
+              <div data-slider="moduleScale" data-label="Size" data-unit="%"></div>
+              <div data-when="smooth"><div data-slider="moduleR" data-label="Roundness" data-unit="%"></div></div>
+              <div data-when="orient">
+                <div class="choices" data-choice="moduleAim" aria-label="Shape direction">
+                  <button type="button" data-value="none">Upright</button>
+                  <button type="button" data-value="rotate">Rotate</button>
+                  <button type="button" data-value="converge">Point at a spot</button>
+                </div>
+              </div>
+              <div data-when="turned"><div data-slider="moduleRot" data-label="Angle" data-unit="°"></div></div>
+              <div class="aim-row" data-when="aim">
+                <div class="aim-pad" id="aimPad" role="application" tabindex="0" aria-label="Spot to point at. Use the arrow keys to move it."><span class="aim-dot" id="aimDot"></span></div>
+                <button type="button" class="text-btn" id="aimCenter">Center it</button>
+              </div>
+
+              <h3>Corner markers</h3>
+              <div class="choices" id="eyeSlots" role="group" aria-label="Which corner to edit">
+                <button type="button" data-slot="all">All</button>
+                <button type="button" data-slot="0">Top left</button>
+                <button type="button" data-slot="1">Top right</button>
+                <button type="button" data-slot="2">Bottom left</button>
+              </div>
+              <h4>Border</h4>
+              <div class="choices" data-choice="eye.eyeBorder" id="eyeBorders">
+                <button type="button" data-value="square">Square</button>
+                <button type="button" data-value="rounded">Round</button>
+                <button type="button" data-value="circle">Circle</button>
+                <button type="button" data-value="hexagon">Hexagon</button>
+              </div>
+              <div data-slider="eye.eyeOuterR" data-label="Outer curve" data-unit="%"></div>
+              <div data-slider="eye.eyeInnerR" data-label="Inner curve" data-unit="%"></div>
+              <div data-slider="eye.eyeRing" data-label="Thickness" data-unit="%"></div>
+              <div data-slider="eye.eyeRot" data-label="Rotate" data-unit="°"></div>
+              <h4>Center</h4>
+              <div class="choices" data-choice="eye.eyeCenter" id="eyeCenters">
+                <button type="button" data-value="square">Square</button>
+                <button type="button" data-value="rounded">Round</button>
+                <button type="button" data-value="dots">Dot</button>
+                <button type="button" data-value="custom">Your image</button>
+              </div>
+              <div class="stamps" data-choice="eye.eyeCenter" id="centerStamps"></div>
+              <div data-when="geoCenter"><div data-slider="eye.eyeCenterR" data-label="Curve" data-unit="%"></div></div>
+              <div data-slider="eye.eyeCenterScale" data-label="Size" data-unit="%"></div>
+
+              <h3>Extra colors</h3>
+              <label class="check"><input type="checkbox" data-check="gradient"> Gradient</label>
+              <div data-when="gradient">
+                <div class="color-row"><div data-color="dark2" data-label="Gradient end"></div></div>
+                <div data-slider="gradientAngle" data-label="Angle" data-unit="°"></div>
+              </div>
+              <label class="check"><input type="checkbox" data-check="splitInk"> Different colors for pattern and markers</label>
+              <div data-when="split">
+                <div class="color-row">
+                  <div data-color="inkModule" data-label="Pattern"></div>
+                  <div data-color="eye.inkBorder" data-label="Border"></div>
+                  <div data-color="eye.inkCenter" data-label="Center"></div>
+                </div>
+                <div class="ink-mix" id="mixInks" data-when="mixInk"></div>
+              </div>
+
+              <h3>Damage tolerance</h3>
+              <div class="choices" data-choice="ec">
+                <button type="button" data-value="auto">Automatic</button>
+                <button type="button" data-value="L">Low</button>
+                <button type="button" data-value="M">Medium</button>
+                <button type="button" data-value="Q">High</button>
+                <button type="button" data-value="H">Highest</button>
+              </div>
+              <p class="hint">Higher survives more dirt and scratches, but makes a denser code. Automatic uses Highest with a logo.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="group" aria-labelledby="sizeHead">
+          <h2 id="sizeHead">Size</h2>
+          <div class="size-row">
+            <label class="size-field"><span id="sizeLabel">Width</span> <input type="number" id="sizeInput" inputmode="decimal"></label>
+            <select id="unitSelect" aria-label="Unit">
+              <option value="px">pixels</option>
+              <option value="mm">mm</option>
+              <option value="in">inches</option>
+            </select>
+            <label class="size-field" id="dpiWrap" hidden><span>Print quality</span>
+              <select id="dpiSelect">
+                <option value="150">150 dpi</option>
+                <option value="300">300 dpi</option>
+                <option value="600">600 dpi</option>
+              </select>
             </label>
           </div>
-        </div>
+          <div class="choices" id="sizePresets" role="group" aria-label="Common sizes"></div>
+          <div id="quietRow"></div>
+          <p class="hint" id="sizeNote"></p>
+        </section>
 
-        <div class="field quiet-row">
-          <span class="field-label">Space</span>
-          <input type="range" id="quietZone" min="0" max="10" value="4" step="1">
-          <span class="slider-num">
-            <input type="number" id="quietZoneVal" min="0" max="10" value="4" step="1" inputmode="numeric" aria-label="Quiet zone">
-            <span id="quietZoneUnit">modules</span>
-          </span>
-        </div>
-
-        <div class="field">
-          <span class="field-label">Colors</span>
-          <div class="color-row">
-            <div class="color-field">
-              <label for="darkColor">Code</label>
-              <div class="swatch-wrap">
-                <input type="color" id="darkColor" value="#10131a">
-                <input type="text" id="darkColorHex" class="hex-input" value="#10131a" maxlength="7">
-              </div>
+        <details class="group more" id="bulk">
+          <summary>Make many at once</summary>
+          <div class="more-body">
+            <p class="hint">One code per line, using the format, style, and size above. Add a file name after a comma, or drop in a CSV.</p>
+            <textarea id="bulkInput" rows="5" spellcheck="false" aria-label="Codes to make, one per line" placeholder="example.com/table-1, Table 1&#10;example.com/table-2, Table 2"></textarea>
+            <div class="bulk-row">
+              <label class="btn file-btn"><span>Open CSV</span><input type="file" id="bulkFile" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+              <select id="bulkType" aria-label="File type"><option value="png">PNG</option><option value="svg">SVG</option></select>
+              <button type="button" class="btn primary" id="bulkRun" disabled>Download ZIP</button>
             </div>
-            <button type="button" class="swap-btn" id="swapColors" title="Swap colors">⇄</button>
-            <div class="color-field">
-              <label for="lightColor">Background</label>
-              <div class="swatch-wrap" id="lightSwatch">
-                <input type="color" id="lightColor" value="#e7e6df">
-                <input type="text" id="lightColorHex" class="hex-input" value="#e7e6df" maxlength="7">
-              </div>
-            </div>
+            <div class="hint" id="bulkStatus" role="status" aria-live="polite"></div>
           </div>
-          <label class="check-row" for="transparentBg">
-            <input type="checkbox" id="transparentBg">
-            <span>Transparent background</span>
-          </label>
-          <div class="contrast-row">
-            <span class="contrast-badge" id="contrastBadge">7.0:1</span>
-            <button type="button" class="fix-btn" id="fixContrast">Boost contrast</button>
-          </div>
-        </div>
-
-        <div class="field" id="qrStyleSection">
-          <span class="field-label">QR style</span>
-          <div class="qr-style-block">
-            <span class="micro-label">Pattern</span>
-            <div id="qrModuleBtns">
-              <div class="choice-row">
-                <button type="button" class="choice-btn active" data-module="square">Square</button>
-                <button type="button" class="choice-btn" data-module="rounded">Round</button>
-                <button type="button" class="choice-btn" data-module="dots">Dots</button>
-                <button type="button" class="choice-btn" data-module="smooth">Smooth</button>
-                <button type="button" class="choice-btn" data-module="mix">Mix</button>
-                <button type="button" class="choice-btn" data-module="custom">Custom</button>
-              </div>
-              <div class="stamp-row" id="qrModuleStamps"></div>
-              <p class="mix-hint is-off" id="mixHint">Click stamps to mix them into the pattern.</p>
-              <div class="ink-mix-row is-off" id="mixInkRow"></div>
-              <div class="color-field ink-field is-off" id="patternInkField">
-                <label for="qrInkModule">Pattern color</label>
-                <div class="swatch-wrap">
-                  <input type="color" id="qrInkModule" value="#10131a">
-                  <input type="text" id="qrInkModuleHex" class="hex-input" value="#10131a" maxlength="7">
-                </div>
-              </div>
-            </div>
-            <div class="radius-row" id="moduleScaleRow">
-              <span class="micro-label">Size</span>
-              <input type="range" id="qrModuleScale" min="70" max="150" value="100" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrModuleScaleVal" min="70" max="150" value="100" step="1" inputmode="numeric" aria-label="Pattern size">
-                <span>%</span>
-              </span>
-            </div>
-            <div class="radius-row is-off" id="moduleRadiusRow">
-              <span class="micro-label">Round</span>
-              <input type="range" id="qrModuleR" min="0" max="100" value="80" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrModuleRVal" min="0" max="100" value="80" step="1" inputmode="numeric" aria-label="Pattern round">
-                <span>%</span>
-              </span>
-            </div>
-            <div class="logo-row is-off" id="dotCustomRow">
-              <label class="logo-upload-btn" id="dotCustomLabel" for="dotCustomInput">Upload shape</label>
-              <input type="file" id="dotCustomInput" accept="image/*" hidden>
-              <img class="logo-thumb" id="dotCustomThumb" alt="Custom module">
-              <button type="button" class="logo-clear" id="dotCustomClear">Remove</button>
-            </div>
-            <div id="moduleOrientWrap">
-              <span class="micro-label">Turn</span>
-              <div class="choice-row" id="qrOrientBtns">
-                <button type="button" class="choice-btn active" data-orient="none">Upright</button>
-                <button type="button" class="choice-btn" data-orient="rotate">Rotate</button>
-                <button type="button" class="choice-btn" data-orient="converge">Converge</button>
-              </div>
-              <div class="radius-row is-off" id="moduleRotRow">
-                <span class="micro-label">Angle</span>
-                <input type="range" id="qrModuleRot" min="0" max="360" value="0" step="1">
-                <span class="slider-num">
-                  <input type="number" id="qrModuleRotVal" min="0" max="360" value="0" step="1" inputmode="numeric" aria-label="Pattern angle">
-                  <span>°</span>
-                </span>
-              </div>
-              <div class="aim-row is-off" id="moduleAimRow">
-                <div class="aim-pad" id="qrAimPad" role="application" tabindex="0" aria-label="Aim point">
-                  <span class="aim-dot" id="qrAimDot"></span>
-                </div>
-                <div class="choice-row" id="qrAimPresetBtns">
-                  <button type="button" class="choice-btn" data-aim="center">Center</button>
-                  <button type="button" class="choice-btn" data-aim="top">Top</button>
-                  <button type="button" class="choice-btn" data-aim="right">Right</button>
-                  <button type="button" class="choice-btn" data-aim="bottom">Bottom</button>
-                  <button type="button" class="choice-btn" data-aim="left">Left</button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="qr-style-block">
-            <span class="micro-label">Markers</span>
-            <div class="choice-row" id="qrEyeSlotBtns">
-              <button type="button" class="choice-btn active" data-eye-slot="all">All</button>
-              <button type="button" class="choice-btn" data-eye-slot="0" title="Top left">Top left</button>
-              <button type="button" class="choice-btn" data-eye-slot="1" title="Top right">Top right</button>
-              <button type="button" class="choice-btn" data-eye-slot="2" title="Bottom left">Bottom left</button>
-            </div>
-          </div>
-          <div class="qr-style-block">
-            <span class="micro-label">Marker border</span>
-            <div class="choice-row" id="qrEyeBorderBtns">
-              <button type="button" class="choice-btn active" data-eye-border="square">Square</button>
-              <button type="button" class="choice-btn" data-eye-border="rounded">Round</button>
-              <button type="button" class="choice-btn" data-eye-border="circle">Circle</button>
-              <button type="button" class="choice-btn" data-eye-border="hexagon">Hexagon</button>
-            </div>
-            <div id="eyeCornerRows">
-              <div class="radius-row">
-                <span class="micro-label">Outer</span>
-                <input type="range" id="qrEyeOuterR" min="0" max="100" value="0" step="1">
-                <span class="slider-num">
-                  <input type="number" id="qrEyeOuterRVal" min="0" max="100" value="0" step="1" inputmode="numeric" aria-label="Outer radius">
-                  <span>%</span>
-                </span>
-              </div>
-              <div class="radius-row">
-                <span class="micro-label">Inner</span>
-                <input type="range" id="qrEyeInnerR" min="0" max="100" value="0" step="1">
-                <span class="slider-num">
-                  <input type="number" id="qrEyeInnerRVal" min="0" max="100" value="0" step="1" inputmode="numeric" aria-label="Inner radius">
-                  <span>%</span>
-                </span>
-              </div>
-            </div>
-            <div class="radius-row">
-              <span class="micro-label">Ring</span>
-              <input type="range" id="qrEyeRing" min="50" max="160" value="100" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrEyeRingVal" min="50" max="160" value="100" step="1" inputmode="numeric" aria-label="Ring thickness">
-                <span>%</span>
-              </span>
-            </div>
-            <div class="radius-row" id="eyeRotRow">
-              <span class="micro-label">Rotate</span>
-              <input type="range" id="qrEyeRot" min="0" max="360" value="0" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrEyeRotVal" min="0" max="360" value="0" step="1" inputmode="numeric" aria-label="Border rotation">
-                <span>°</span>
-              </span>
-            </div>
-            <div class="color-field ink-field is-off" id="borderInkField">
-              <label for="qrInkBorder">Border color</label>
-              <div class="swatch-wrap">
-                <input type="color" id="qrInkBorder" value="#10131a">
-                <input type="text" id="qrInkBorderHex" class="hex-input" value="#10131a" maxlength="7">
-              </div>
-            </div>
-          </div>
-          <div class="qr-style-block">
-            <span class="micro-label">Marker center</span>
-            <div id="qrEyeCenterBtns">
-              <div class="choice-row">
-                <button type="button" class="choice-btn active" data-eye-center="square">Square</button>
-                <button type="button" class="choice-btn" data-eye-center="rounded">Round</button>
-                <button type="button" class="choice-btn" data-eye-center="dots">Dots</button>
-                <button type="button" class="choice-btn" data-eye-center="custom">Custom</button>
-              </div>
-              <div class="stamp-row" id="qrEyeCenterStamps"></div>
-            </div>
-            <div class="radius-row" id="centerRadiusRow">
-              <span class="micro-label">Radius</span>
-              <input type="range" id="qrEyeCenterR" min="0" max="100" value="0" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrEyeCenterRVal" min="0" max="100" value="0" step="1" inputmode="numeric" aria-label="Center radius">
-                <span>%</span>
-              </span>
-            </div>
-            <div class="radius-row">
-              <span class="micro-label">Size</span>
-              <input type="range" id="qrEyeCenterScale" min="70" max="180" value="100" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrEyeCenterScaleVal" min="70" max="180" value="100" step="1" inputmode="numeric" aria-label="Center size">
-                <span>%</span>
-              </span>
-            </div>
-            <div class="color-field ink-field is-off" id="centerInkField">
-              <label for="qrInkCenter">Center color</label>
-              <div class="swatch-wrap">
-                <input type="color" id="qrInkCenter" value="#10131a">
-                <input type="text" id="qrInkCenterHex" class="hex-input" value="#10131a" maxlength="7">
-              </div>
-            </div>
-          </div>
-          <label class="check-row" for="qrSplitInk">
-            <input type="checkbox" id="qrSplitInk">
-            <span>Different colors for shapes and markers</span>
-          </label>
-          <label class="check-row" for="qrGradient">
-            <input type="checkbox" id="qrGradient">
-            <span>Gradient on the code</span>
-          </label>
-          <div id="gradientControls" class="is-off">
-            <div class="color-row" id="gradientColors">
-              <div class="color-field">
-                <label for="darkColor2">Gradient end</label>
-                <div class="swatch-wrap">
-                  <input type="color" id="darkColor2" value="#0b6e4f">
-                  <input type="text" id="darkColor2Hex" class="hex-input" value="#0b6e4f" maxlength="7">
-                </div>
-              </div>
-              <button type="button" class="swap-btn" id="swapGradient" title="Swap code and gradient colors">⇄</button>
-              <div class="choice-row" id="gradientDirBtns" role="group" aria-label="Gradient direction">
-                <button type="button" class="choice-btn active" data-angle="45">↘</button>
-                <button type="button" class="choice-btn" data-angle="0">→</button>
-                <button type="button" class="choice-btn" data-angle="90">↓</button>
-              </div>
-            </div>
-            <div class="radius-row">
-              <span class="micro-label">Angle</span>
-              <input type="range" id="qrGradientAngle" min="0" max="360" value="45" step="1">
-              <span class="slider-num">
-                <input type="number" id="qrGradientAngleVal" min="0" max="360" value="45" step="1" inputmode="numeric" aria-label="Gradient angle">
-                <span>°</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div class="divider" id="brandingDivider"></div>
-
-        <div class="field" id="brandingSection">
-          <span class="field-label">Logo</span>
-          <div class="logo-row">
-            <label class="logo-upload-btn" id="logoLabel" for="logoInput">Add logo</label>
-            <input type="file" id="logoInput" accept="image/*" hidden>
-            <img class="logo-thumb" id="logoThumb" alt="Logo preview">
-            <button type="button" class="logo-clear" id="logoClear">Remove</button>
-          </div>
-          <div class="logo-size-row" id="logoSizeRow">
-            <span>Logo size</span>
-            <input type="range" id="logoSize" min="12" max="28" value="20">
-            <span class="slider-num">
-              <input type="number" id="logoSizeVal" min="12" max="28" value="20" step="1" inputmode="numeric" aria-label="Logo size">
-              <span>%</span>
-            </span>
-          </div>
-        </div>
+        </details>
       </section>
 
-      <section class="preview">
-        <div class="preview-toolbar">
-          <span class="micro-label">Preview</span>
-          <div class="choice-row" id="previewModeBtns" role="group" aria-label="Preview format">
-            <button type="button" class="choice-btn active" data-preview="svg">SVG</button>
-            <button type="button" class="choice-btn" data-preview="png">PNG</button>
+      <section class="preview" aria-label="Preview and download">
+        <div class="preview-main">
+          <div class="stage empty" id="stage"><div id="stageOutput"></div></div>
+          <div class="scan" id="scan" role="status" aria-live="polite" aria-atomic="true">
+            <strong id="scanTitle"></strong>
+            <ul id="scanNotes"></ul>
+          </div>
+          <div class="confirm" id="confirm" hidden>
+            <span id="confirmText"></span>
+            <button type="button" class="btn" id="confirmBtn">Download anyway</button>
+          </div>
+          <div class="downloads">
+            <button type="button" class="btn primary" id="downloadPng" disabled>Download PNG</button>
+            <button type="button" class="btn" id="downloadSvg" disabled>Download SVG</button>
+            <button type="button" class="btn" id="copyImage" disabled>Copy</button>
           </div>
         </div>
-        <div class="qr-stage empty" id="stage">
-          <div id="stage-output"></div>
-        </div>
-        <div class="footer-row">
-          <div class="status-line">
-            <span class="type-tip" id="typeTip" tabindex="0" aria-describedby="typeTipBubble">
-              <span class="type-tip-name" id="typeTipName">QR Code</span>
-              <span class="type-tip-bubble" id="typeTipBubble" role="tooltip"></span>
-            </span>
-            <span class="status" id="status">idle</span>
-          </div>
-          <div class="download-group">
-            <svg class="download-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-              <path fill="currentColor" d="M7.25 2h1.5v6.17l2.08-2.08 1.06 1.06L8 11.04 4.11 7.15l1.06-1.06 2.08 2.08V2zM3 12.25h10V14H3z"/>
-            </svg>
-            <button type="button" class="download-btn secondary" id="downloadSvg" aria-label="Download SVG">SVG</button>
-            <button type="button" class="download-btn" id="download" aria-label="Download PNG">PNG</button>
-          </div>
-        </div>
-        <section class="readability" id="readability" aria-label="QR readability">
-          <button type="button" class="choice-btn" id="checkReadability" disabled>Check readability</button>
-          <div id="readabilityResult" class="readability-result" role="status" aria-live="polite" aria-atomic="true">
-            Generate a QR code to check readability.
-          </div>
-          <p class="readability-note">Checks the selected preview locally. A successful check cannot guarantee every camera or print will scan. Times measure this browser, not phone camera scanning speed.</p>
-        </section>
-        <p class="offline-tag" id="offlineTag"></p>
+        <details class="more scan-details" id="scanDetails" hidden>
+          <summary>Scan test details</summary>
+          <div class="more-body" id="scanMore"></div>
+        </details>
       </section>
     </main>
   </div>
 
-  <script src="vendor/qrcode.js"></script>
   <script src="vendor/bwip-js.min.js"></script>
   <script src="vendor/jsQR.js"></script>
   <script src="js/colors.js"></script>
   <script src="js/formats.js"></script>
   <script src="js/payloads.js"></script>
   <script src="js/logo.js"></script>
-  <script src="js/persist.js"></script>
   <script src="js/engines/qr.js"></script>
   <script src="js/engines/bwip.js"></script>
+  <script src="js/design.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/persist.js"></script>
   <script src="js/qr-reader.js"></script>
   <script src="js/qr-readability.js"></script>
   <script src="js/app.js"></script>

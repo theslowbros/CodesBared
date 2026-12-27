@@ -47,14 +47,15 @@ const failures = [];
     try {
       let svg;
       if (format.engine === 'bwip') {
+        const spec = CB.formats.spec(format, payload);
         const opts = Object.assign({
-          bcid: format.bcid,
-          text: payload,
+          bcid: spec.bcid,
+          text: spec.text,
           scale: 2,
           padding: format.quietDefault || 1,
           backgroundcolor: 'e7e6df',
           barcolor: '10131a'
-        }, format.options || {});
+        }, spec.options);
         if (format.kind === '1d' || format.includeText) {
           opts.includetext = true;
           opts.height = 10;

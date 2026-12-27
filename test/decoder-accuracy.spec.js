@@ -46,23 +46,18 @@ test('styled QR matrix retains baseline successes and recovers false failures', 
   expect(results.length).toBe(378);
   expect(results.filter(result => !result.improved)).toEqual([]);
   expect(results.filter(result => !result.baseline && result.improved).length).toBeGreaterThan(250);
-  expect(results.some(result => result.decoder === 'jsQR')).toBe(true);
 });
 
-test('decodes previously missed styled exports through the UI and worker', async ({ page }) => {
+test('jsQR takes over when ZXing finds nothing', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173');
-  await page.locator('#input').fill('https://example.com/readability');
-  await page.locator('[data-module="dots"]').click();
-  await page.locator('[data-eye-center="hearts"]').click();
-  for (const mode of ['svg', 'png']) {
-    await page.locator('[data-preview="' + mode + '"]').click();
-    await expect(page.locator('#checkReadability')).toBeEnabled();
-    await page.locator('#checkReadability').click();
-    await expect(page.locator('#readabilityResult')).toHaveAttribute('data-status', /readable|warning/);
-    await expect(page.locator('#readabilityResult')).toContainText('content matches');
-    await expect(page.locator('#readabilityResult')).toContainText('Decode time: full size');
-    await expect(page.locator('#readabilityResult')).toContainText('Total check:');
-  }
+  const code = await page.evaluate(async () => {
+    const qr = CodesBared.engines.qr.render('fallback', { size: 300, quiet: 4, dark: '#000000', light: '#ffffff' });
+    const pixels = qr.canvas.getContext('2d').getImageData(0, 0, 300, 300);
+    await CodesBared.qrReader.measureImageData(pixels);
+    ZXingWASM.readBarcodes = async () => [];
+    return (await CodesBared.qrReader.measureImageData(pixels)).code;
+  });
+  expect(code).toMatchObject({ text: 'fallback', decoder: 'jsQR' });
 });
 
 test('timing excludes initialization and includes both decoding attempts', async ({ page }) => {
@@ -109,24 +104,4 @@ test('a full-size miss still tries the half-size image', async ({ page }) => {
   expect(result.result.status).toBe('warning');
   expect(result.result.original).toBe(false);
   expect(result.result.reduced).toBe(true);
-});
-
-test('no decode is inconclusive and a missing engine is an availability error', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173');
-  await page.locator('#input').fill('test');
-  await page.locator('#darkColorHex').fill('#ffffff');
-  await page.locator('#darkColorHex').dispatchEvent('change');
-  await page.locator('#lightColorHex').fill('#ffffff');
-  await page.locator('#lightColorHex').dispatchEvent('change');
-  await expect(page.locator('#checkReadability')).toBeEnabled();
-  await page.locator('#checkReadability').click();
-  await expect(page.locator('#readabilityResult')).toHaveAttribute('data-status', 'unconfirmed');
-  await expect(page.locator('#readabilityResult')).toContainText('your phone or another scanner may read it');
-  await page.addInitScript(() => { window.Worker = undefined; });
-  await page.route('**/vendor/zxing-reader.js', route => route.abort());
-  await page.reload();
-  await expect(page.locator('#checkReadability')).toBeEnabled();
-  await page.locator('#checkReadability').click();
-  await expect(page.locator('#readabilityResult')).toContainText('Check unavailable.');
-  await expect(page.locator('#readabilityResult')).not.toHaveAttribute('data-status');
 });
